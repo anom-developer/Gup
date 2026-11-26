@@ -186,6 +186,15 @@ function registerIpcHandlers(): void {
     }
     return user;
   });
+  ipcMain.handle('gup:gh-login-system-git', async () => {
+    const token = await gh.readGitCredentialToken();
+    if (!token) {
+      throw new Error('В системном Git Credential Manager не найден сохранённый токен GitHub.');
+    }
+    const user = await gh.fetchGitHubUser(token);
+    store.updateSettings({ githubToken: token, githubUser: user });
+    return user;
+  });
   ipcMain.handle('gup:gh-logout', () => {
     store.updateSettings({ githubToken: undefined, githubUser: undefined });
   });

@@ -30,6 +30,8 @@ const gupApi = {
     ipcRenderer.invoke('gup:gh-poll-token', deviceCode, clientId),
   loginWithToken: (token: string): Promise<GitHubUser> =>
     ipcRenderer.invoke('gup:gh-login-token', token),
+  loginWithSystemGit: (): Promise<GitHubUser> =>
+    ipcRenderer.invoke('gup:gh-login-system-git'),
   logoutGitHub: (): Promise<void> => ipcRenderer.invoke('gup:gh-logout'),
   setupSshKey: (): Promise<string> => ipcRenderer.invoke('gup:gh-setup-ssh'),
   listGitHubRepos: (): Promise<GitHubRepo[]> => ipcRenderer.invoke('gup:gh-list-repos'),

@@ -28,7 +28,12 @@ export async function requestDeviceCode(clientId: string): Promise<DeviceCodeRes
 export async function pollDeviceAccessToken(
   clientId: string,
   deviceCode: string
-): Promise<{ status: 'pending' | 'authorized' | 'expired' | 'error'; access_token?: string; error?: string }> {
+): Promise<{
+  status: 'pending' | 'slow_down' | 'authorized' | 'expired' | 'error';
+  access_token?: string;
+  interval?: number;
+  error?: string;
+}> {
   const res = await fetch('https://github.com/login/oauth/access_token', {
     method: 'POST',
     headers: {
@@ -44,6 +49,7 @@ export async function pollDeviceAccessToken(
 
   const data = (await res.json()) as {
     access_token?: string;
+    interval?: number;
     error?: string;
     error_description?: string;
   };
@@ -51,13 +57,34 @@ export async function pollDeviceAccessToken(
   if (data.access_token) {
     return { status: 'authorized', access_token: data.access_token };
   }
-  if (data.error === 'authorization_pending' || data.error === 'slow_down') {
+  if (data.error === 'slow_down') {
+    return { status: 'slow_down', interval: data.interval };
+  }
+  if (data.error === 'authorization_pending') {
     return { status: 'pending' };
   }
   if (data.error === 'expired_token') {
     return { status: 'expired', error: 'Код авторизации истёк. Попробуйте снова.' };
   }
   return { status: 'error', error: data.error_description ?? data.error ?? 'Ошибка авторизации' };
+}
+
+export async function readGitCredentialToken(): Promise<string | null> {
+  return new Promise((resolve) => {
+    const { spawn } = require('node:child_process') as typeof import('node:child_process');
+    const child = spawn('git', ['credential', 'fill'], { windowsHide: true });
+    let out = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      out += chunk.toString();
+    });
+    child.on('error', () => resolve(null));
+    child.on('close', () => {
+      const match = /^password=(.+)$/m.exec(out);
+      resolve(match ? match[1].trim() : null);
+    });
+    child.stdin.write('protocol=https\nhost=github.com\n\n');
+    child.stdin.end();
+  });
 }
 
 export async function fetchGitHubUser(token: string): Promise<GitHubUser> {

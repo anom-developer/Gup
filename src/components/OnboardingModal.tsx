@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, ExternalLink, KeyRound, Loader2, LogOut, ShieldCheck, X } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  KeyRound,
+  Loader2,
+  LogOut,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import type { DeviceCodeResponse, EnvironmentStatus, GitHubUser } from '../types';
 
 interface OnboardingModalProps {
@@ -23,6 +33,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 }) => {
   const [mode, setMode] = useState<'oauth' | 'token'>('oauth');
   const [device, setDevice] = useState<DeviceCodeResponse | null>(null);
+  const [copied, setCopied] = useState(false);
   const [tokenInput, setTokenInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [sshStatus, setSshStatus] = useState<string | null>(null);
@@ -30,25 +41,43 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   useEffect(() => {
     if (!device) return;
-    const interval = setInterval(async () => {
+    let cancelled = false;
+    let delayMs = Math.max(device.interval || 5, 5) * 1000;
+    let timer: ReturnType<typeof setTimeout>;
+
+    const poll = async () => {
+      if (cancelled) return;
       try {
         const res = await window.gup.pollDeviceToken(device.device_code);
+        if (cancelled) return;
         if (res.status === 'authorized' && res.access_token) {
-          clearInterval(interval);
           const loggedUser = await window.gup.loginWithToken(res.access_token);
           setDevice(null);
           onSuccess(loggedUser);
+          return;
+        }
+        if (res.status === 'slow_down') {
+          delayMs = (res.interval ? res.interval : delayMs / 1000 + 5) * 1000;
         } else if (res.status === 'expired' || res.status === 'error') {
-          clearInterval(interval);
           setDevice(null);
           setError(res.error ?? 'Ошибка авторизации');
+          return;
         }
-      } catch {
-        // Ignore transient network poll errors
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Ошибка сети при проверке входа');
+        }
       }
-    }, Math.max(device.interval, 5) * 1000);
+      if (!cancelled) {
+        timer = setTimeout(() => void poll(), delayMs);
+      }
+    };
 
-    return () => clearInterval(interval);
+    timer = setTimeout(() => void poll(), delayMs);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [device, onSuccess]);
 
   if (!open) return null;
@@ -59,7 +88,27 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     try {
       const code = await window.gup.requestDeviceCode();
       setDevice(code);
+      try {
+        await navigator.clipboard.writeText(code.user_code);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 3000);
+      } catch {
+        // Ignore clipboard errors
+      }
       await window.gup.openExternal(code.verification_uri);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSystemGitLogin = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const loggedUser = await window.gup.loginWithSystemGit();
+      onSuccess(loggedUser);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -191,9 +240,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <button
                   onClick={() => setMode('oauth')}
                   className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
-                    mode === 'oauth'
-                      ? 'bg-white dark:bg-slate-900 shadow-xs'
-                      : 'text-slate-500'
+                    mode === 'oauth' ? 'bg-white dark:bg-slate-900 shadow-xs' : 'text-slate-500'
                   }`}
                 >
                   Вход через браузер (OAuth)
@@ -201,9 +248,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <button
                   onClick={() => setMode('token')}
                   className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
-                    mode === 'token'
-                      ? 'bg-white dark:bg-slate-900 shadow-xs'
-                      : 'text-slate-500'
+                    mode === 'token' ? 'bg-white dark:bg-slate-900 shadow-xs' : 'text-slate-500'
                   }`}
                 >
                   Personal Access Token
@@ -214,25 +259,64 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 device ? (
                   <div className="p-4 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/30 text-center space-y-3">
                     <div className="text-xs text-slate-600 dark:text-slate-300">
-                      Введите этот код на открывшейся странице GitHub:
+                      Введите этот код на открывшейся странице GitHub (уже скопирован):
                     </div>
-                    <div className="text-2xl font-mono font-bold tracking-widest text-indigo-600 dark:text-indigo-400 select-all">
-                      {device.user_code}
+                    <div className="flex items-center justify-center gap-2">
+                      <span className="text-2xl font-mono font-bold tracking-widest text-indigo-600 dark:text-indigo-400 select-all">
+                        {device.user_code}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(device.user_code);
+                          setCopied(true);
+                          setTimeout(() => setCopied(false), 2000);
+                        }}
+                        className="p-1.5 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 cursor-pointer"
+                        title="Скопировать код"
+                      >
+                        {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                      </button>
                     </div>
                     <div className="flex items-center justify-center gap-2 text-xs text-slate-400">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>Ожидаем подтверждения в браузере...</span>
                     </div>
+                    <div className="flex justify-center gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void window.gup.openExternal(device.verification_uri)}
+                        className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        Открыть страницу ввода кода
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDevice(null)}
+                        className="text-xs text-slate-400 hover:underline cursor-pointer"
+                      >
+                        Отмена
+                      </button>
+                    </div>
                   </div>
                 ) : (
-                  <button
-                    onClick={startDeviceFlow}
-                    disabled={loading}
-                    className="w-full py-2.5 px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 transition cursor-pointer flex items-center justify-center gap-2"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                    <span>Войти через GitHub в один клик</span>
-                  </button>
+                  <div className="space-y-2.5">
+                    <button
+                      onClick={startDeviceFlow}
+                      disabled={loading}
+                      className="w-full py-2.5 px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 transition cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Войти через GitHub в один клик</span>
+                    </button>
+                    <button
+                      onClick={handleSystemGitLogin}
+                      disabled={loading}
+                      className="w-full py-2 px-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium transition cursor-pointer"
+                    >
+                      Подхватить вход из системного Git
+                    </button>
+                  </div>
                 )
               ) : (
                 <form onSubmit={handleTokenLogin} className="space-y-3">
