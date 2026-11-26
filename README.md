@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/icon.svg" width="110" height="110" alt="Gup Logo" />
+<img src="assets/icon.png" width="110" height="110" alt="Gup Logo" />
 
 # Gup (Git Up)
 
@@ -104,9 +104,15 @@ flowchart LR
 
 ---
 
-## 🛠️ Установка и запуск из исходников
+## 🛠️ Установка и запуск
 
-### Требования
+### Готовые установщики
+Скачайте готовую сборку для вашей ОС со страницы [**GitHub Releases**](https://github.com/anom-developer/Gup/releases):
+- **Windows:** `Gup Setup 1.0.0.exe` (установщик) или `Gup 1.0.0.exe` (Portable)
+- **macOS:** `Gup-1.0.0.dmg`
+- **Linux:** `Gup-1.0.0.AppImage` или `.deb`
+
+### Запуск из исходников
 - **Node.js** 20+
 - **Git** 2.30+
 
