@@ -36,9 +36,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Brand + Add button */}
       <div className="p-3.5 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-2.5 mb-3 px-1">
-          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">
-            G
-          </div>
+          <svg
+            width="28"
+            height="28"
+            viewBox="0 0 256 256"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            className="w-7 h-7 shrink-0 rounded-lg shadow-sm"
+          >
+            <defs>
+              <linearGradient id="gupSidebarBg" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#4F46E5" />
+                <stop offset="100%" stopColor="#7C3AED" />
+              </linearGradient>
+              <linearGradient id="gupSidebarArrow" x1="128" y1="52" x2="128" y2="204" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#FFFFFF" />
+                <stop offset="100%" stopColor="#E0E7FF" />
+              </linearGradient>
+            </defs>
+            <rect width="256" height="256" rx="56" fill="url(#gupSidebarBg)" />
+            <path
+              d="M128 54L184 114H148V186C148 194.837 140.837 202 132 202H124C115.163 202 108 194.837 108 186V114H72L128 54Z"
+              fill="url(#gupSidebarArrow)"
+            />
+            <circle cx="188" cy="184" r="22" fill="#10B981" stroke="#FFFFFF" strokeWidth="8" />
+          </svg>
           <div>
             <div className="font-bold text-sm leading-tight tracking-tight">Gup</div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
