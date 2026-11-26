@@ -3,16 +3,17 @@
   "version": "1.0.0",
   "description": "Gup (Git Up) — кроссплатформенный десктопный GUI-клиент для упрощённой работы с Git и мгновенной публикации кода на GitHub.",
   "main": "dist-electron/electron/main.js",
-  "author": "anom-developer",
+  "author": "anom-developer <anom-developer@users.noreply.github.com>",
+  "homepage": "https://github.com/anom-developer/Gup",
   "license": "MIT",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && tsc -p tsconfig.electron.json && electron .\"",
     "build": "tsc && vite build && tsc -p tsconfig.electron.json",
     "start": "npm run build && electron .",
     "test": "vitest run",
-    "package:win": "npm run build && electron-builder --win",
-    "package:mac": "npm run build && electron-builder --mac",
-    "package:linux": "npm run build && electron-builder --linux"
+    "package:win": "npm run build && electron-builder --win --publish never",
+    "package:mac": "npm run build && electron-builder --mac --publish never",
+    "package:linux": "npm run build && electron-builder --linux --publish never"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
@@ -55,6 +56,7 @@
     },
     "linux": {
       "target": ["AppImage", "deb"],
+      "category": "Development",
       "icon": "assets/icon.png"
     }
   }
