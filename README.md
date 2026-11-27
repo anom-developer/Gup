@@ -17,8 +17,6 @@
 
 ![Gup Demo Workflow](assets/demo.gif)
 
-![Gup Interactive UI](assets/demo.svg)
-
 </div>
 
 ---
