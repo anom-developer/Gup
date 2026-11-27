@@ -7,7 +7,7 @@
   "homepage": "https://github.com/anom-developer/Gup",
   "license": "MIT",
   "scripts": {
-    "dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && tsc -p tsconfig.electron.json && electron .\"",
+    "dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && tsc -p tsconfig.electron.json && electron . --dev\"",
     "build": "tsc && vite build && tsc -p tsconfig.electron.json",
     "start": "npm run build && electron .",
     "test": "vitest run",

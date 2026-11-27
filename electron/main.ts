@@ -49,11 +49,20 @@ function createWindow(): void {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   });
 
-  if (process.env.VITE_DEV_SERVER_URL) {
-    void mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    if (!targetUrl.startsWith('http://localhost:5173') && !targetUrl.startsWith('file://')) {
+      event.preventDefault();
+    }
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL || (process.argv.includes('--dev') ? 'http://localhost:5173' : '');
+  if (devUrl) {
+    void mainWindow.loadURL(devUrl);
   } else {
     void mainWindow.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'));
   }
@@ -154,7 +163,17 @@ function registerIpcHandlers(): void {
   ipcMain.handle('gup:configure-git', (_e, name: string, email: string) =>
     git.configureGitIdentity(name, email)
   );
-  ipcMain.handle('gup:open-external', (_e, url: string) => shell.openExternal(url));
+  ipcMain.handle('gup:open-external', (_e, url: string) => {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return shell.openExternal(url);
+      }
+    } catch {
+      // Ignore invalid URL
+    }
+    return Promise.resolve();
+  });
 
   // Settings & Theme
   ipcMain.handle('gup:get-settings', () => store.getSettings());
@@ -346,12 +365,15 @@ function registerIpcHandlers(): void {
   ipcMain.handle('gup:force-push-lease', (_e, folderPath: string) =>
     git.forcePushWithLease(folderPath)
   );
+  ipcMain.handle('gup:discard-file', (_e, folderPath: string, filePath: string) =>
+    git.discardFileChanges(folderPath, filePath)
+  );
 
   // OS Helpers
   ipcMain.handle('gup:open-in-explorer', (_e, folderPath: string) => shell.openPath(folderPath));
   ipcMain.handle('gup:open-in-vscode', async (_e, folderPath: string) => {
     try {
-      await execFileAsync('code', [folderPath], { windowsHide: true, shell: true });
+      await execFileAsync('code', [folderPath], { windowsHide: true });
     } catch {
       await shell.openPath(folderPath);
     }
@@ -382,7 +404,17 @@ app.whenReady().then(() => {
   createTray();
 
   // Handle folder passed via CLI argument (e.g., Explorer context menu)
-  const cliArg = process.argv.find((arg) => arg && !arg.startsWith('-') && fs.existsSync(arg) && fs.statSync(arg).isDirectory() && arg !== process.cwd());
+  const cwdResolved = path.resolve(process.cwd());
+  const cliArg = process.argv
+    .slice(1)
+    .find(
+      (arg) =>
+        arg &&
+        !arg.startsWith('-') &&
+        path.resolve(arg) !== cwdResolved &&
+        fs.existsSync(arg) &&
+        fs.statSync(arg).isDirectory()
+    );
   if (cliArg) {
     const normalized = path.resolve(cliArg);
     const id = crypto.createHash('md5').update(normalized.toLowerCase()).digest('hex').slice(0, 12);

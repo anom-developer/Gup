@@ -238,9 +238,15 @@ export function App() {
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    const file = e.dataTransfer.files?.[0] as (File & { path?: string }) | undefined;
-    if (file?.path) {
-      setDroppedFolder(file.path);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    const legacyPath = (file as File & { path?: string }).path;
+    const resolvedPath =
+      typeof window.gup.getPathForFile === 'function'
+        ? window.gup.getPathForFile(file) || legacyPath
+        : legacyPath;
+    if (resolvedPath) {
+      setDroppedFolder(resolvedPath);
       setShowAddProject(true);
     }
   };

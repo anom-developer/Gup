@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type {
   AppSettings,
   BranchInfo,
@@ -111,6 +111,9 @@ const gupApi = {
   ): Promise<void> => ipcRenderer.invoke('gup:resolve-conflict', folderPath, filePath, choice),
   forcePushWithLease: (folderPath: string): Promise<void> =>
     ipcRenderer.invoke('gup:force-push-lease', folderPath),
+  discardFile: (folderPath: string, filePath: string): Promise<void> =>
+    ipcRenderer.invoke('gup:discard-file', folderPath, filePath),
+  getPathForFile: (file: File): string => webUtils.getPathForFile(file),
 
   openInExplorer: (folderPath: string): Promise<void> =>
     ipcRenderer.invoke('gup:open-in-explorer', folderPath),

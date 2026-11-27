@@ -175,9 +175,20 @@ export async function initRepository(
 export async function getChangedFiles(folderPath: string): Promise<ChangedFile[]> {
   if (!isGitRepository(folderPath)) return [];
 
-  const { stdout } = await runGit(folderPath, ['status', '--porcelain=v1', '-uall']);
+  const { stdout } = await runGit(folderPath, ['-c', 'core.quotepath=false', 'status', '--porcelain=v1', '-uall']);
   const lines = stdout.split(/\r?\n/).filter((l) => l.length > 0);
   const results: ChangedFile[] = [];
+
+  const gitattributesPath = path.join(folderPath, '.gitattributes');
+  const gitattributes = fs.existsSync(gitattributesPath)
+    ? fs.readFileSync(gitattributesPath, 'utf-8')
+    : '';
+  const isLfsTracked = (relPath: string): boolean => {
+    if (!gitattributes.includes('filter=lfs')) return false;
+    const ext = path.extname(relPath);
+    if (ext && gitattributes.includes(`*${ext}`) && gitattributes.includes('filter=lfs')) return true;
+    return gitattributes.includes(relPath.replace(/\\/g, '/'));
+  };
 
   for (const line of lines) {
     const x = line[0];
@@ -218,7 +229,7 @@ export async function getChangedFiles(folderPath: string): Promise<ChangedFile[]
       path: filePath,
       kind,
       sizeBytes,
-      isLarge: sizeBytes > LARGE_FILE_THRESHOLD_BYTES,
+      isLarge: sizeBytes > LARGE_FILE_THRESHOLD_BYTES && !isLfsTracked(filePath),
     });
   }
 
@@ -573,21 +584,40 @@ export async function getCommitHistory(folderPath: string, limit = 40): Promise<
   }
 }
 
+function assertSafeRef(ref: string, label = 'ref'): string {
+  const trimmed = ref.trim();
+  if (!trimmed || trimmed.startsWith('-')) {
+    throw new Error(`Некорректное значение ${label}: ${ref}`);
+  }
+  return trimmed;
+}
+
+function resolveInsideRepo(folderPath: string, filePath: string): string {
+  const root = path.resolve(folderPath);
+  const target = path.resolve(root, filePath);
+  if (target !== root && !target.startsWith(root + path.sep)) {
+    throw new Error(`Недопустимый путь вне репозитория: ${filePath}`);
+  }
+  return target;
+}
+
 export async function previewCommit(folderPath: string, hash: string): Promise<void> {
+  const safeHash = assertSafeRef(hash, 'commit');
   const dirty = await getChangedFiles(folderPath);
   if (dirty.length > 0) {
     await runGit(folderPath, ['stash', 'push', '-u', '-m', 'Gup auto-stash before preview']);
   }
-  await runGit(folderPath, ['checkout', hash]);
+  await runGit(folderPath, ['checkout', safeHash]);
 }
 
 export async function revertToCommitSafely(folderPath: string, targetHash: string): Promise<void> {
-  // Creates a local backup tag/branch point, then restores tree to targetHash and creates a new safe commit
+  const safeHash = assertSafeRef(targetHash, 'commit');
+  // Creates a local backup branch point, then restores tree to targetHash and creates a new safe commit
   const backupTag = `gup-backup-${Date.now()}`;
   await runGit(folderPath, ['branch', backupTag]).catch(() => undefined);
-  await runGit(folderPath, ['checkout', targetHash, '--', '.']);
+  await runGit(folderPath, ['checkout', safeHash, '--', '.']);
   await runGit(folderPath, ['add', '-A']);
-  await runGit(folderPath, ['commit', '-m', `Откат проекта к версии ${targetHash.slice(0, 7)}`]);
+  await runGit(folderPath, ['commit', '-m', `Откат проекта к версии ${safeHash.slice(0, 7)}`]);
 }
 
 export async function getBranches(folderPath: string): Promise<BranchInfo> {
@@ -651,7 +681,27 @@ export async function mergeIntoMain(folderPath: string): Promise<PushResult> {
 }
 
 export async function panicUndoLastCommit(folderPath: string): Promise<void> {
-  await runGit(folderPath, ['reset', '--soft', 'HEAD~1']);
+  try {
+    await runGit(folderPath, ['reset', '--soft', 'HEAD~1']);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('HEAD~1') || msg.includes('unknown revision')) {
+      throw new Error('Нельзя отменить самый первый (корневой) коммит в репозитории.');
+    }
+    throw err;
+  }
+}
+
+export async function discardFileChanges(folderPath: string, filePath: string): Promise<void> {
+  const target = resolveInsideRepo(folderPath, filePath);
+  try {
+    await runGit(folderPath, ['ls-files', '--error-unmatch', '--', filePath]);
+    await runGit(folderPath, ['checkout', '--', filePath]);
+  } catch {
+    if (fs.existsSync(target)) {
+      fs.rmSync(target, { recursive: true, force: true });
+    }
+  }
 }
 
 export async function addToGitignore(folderPath: string, filePath: string): Promise<void> {
